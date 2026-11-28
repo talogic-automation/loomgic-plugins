@@ -32,8 +32,6 @@ pub struct Printed {
     pub pieces: Vec<Piece>,
     /// For each piece, where it comes from.
     pub origins: Vec<Origin>,
-    /// For each piece, the seconds of speech its print was made from.
-    pub seconds: Vec<f32>,
 }
 
 /// The runs of frames where local speaker `local` of `window` talks: stretches with no pause
@@ -82,7 +80,7 @@ pub fn print_pieces(
     samples: &[f32],
     cancel: &Cancel,
 ) -> Result<Printed, Failure> {
-    let mut printed = Printed { pieces: Vec::new(), origins: Vec::new(), seconds: Vec::new() };
+    let mut printed = Printed { pieces: Vec::new(), origins: Vec::new() };
     for (index, window) in windows.iter().enumerate() {
         if cancel.is_cancelled() {
             return Err(Failure::named("CANCELLED", "cancelled"));
@@ -102,9 +100,8 @@ pub fn print_pieces(
                     continue;
                 }
                 if let Some(print) = make_voice_print(file, device, &speech)? {
-                    printed.pieces.push(Piece { window: index, local, print });
+                    printed.pieces.push(Piece { print, seconds: speech.len() as f32 / RATE as f32 });
                     printed.origins.push(Origin { window: index, local, first: run.0, last: run.1 });
-                    printed.seconds.push(speech.len() as f32 / RATE as f32);
                 }
             }
         }
