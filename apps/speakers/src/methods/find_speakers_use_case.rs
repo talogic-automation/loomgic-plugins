@@ -122,11 +122,9 @@ pub fn find_speakers(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
         .iter()
         .map(|group| {
             let mut sum = vec![0.0f32; printed.pieces.first().map_or(0, |piece| piece.print.len())];
-            for (piece, weight) in printed.pieces.iter().zip(&printed.seconds).zip(&groups).filter_map(
-                |((piece, seconds), voice)| (voice == group).then_some((piece, seconds)),
-            ) {
+            for piece in printed.pieces.iter().zip(&groups).filter_map(|(piece, voice)| (voice == group).then_some(piece)) {
                 for (total, value) in sum.iter_mut().zip(&piece.print) {
-                    *total += value * weight;
+                    *total += value * piece.seconds;
                 }
             }
             unit(sum)
