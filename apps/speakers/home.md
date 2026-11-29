@@ -36,4 +36,4 @@ Each voice gets an id (`voice-1`, `voice-2`...), a **pattern** (`voice.json`) an
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomas plugins check` says there is none yet). What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The models are **not packaged**: they are downloaded.
+The program is MIT, as the repository. What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The models are **not packaged**: they are downloaded.
