@@ -4,9 +4,15 @@ use serde_json::{json, Value};
 /// times in centiseconds from the start of the sound it heard.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeardToken {
+    /// Its text.
     pub text: String,
+    /// How sure the model was, 0 to 1.
     pub probability: f32,
+    /// The log of that probability, as the decoder weighed it.
+    pub log_probability: f32,
+    /// Its start, in centiseconds.
     pub start_cs: i64,
+    /// Its end, in centiseconds.
     pub end_cs: i64,
 }
 
@@ -14,10 +20,15 @@ pub struct HeardToken {
 /// nobody spoke, and its tokens.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeardSegment {
+    /// Its start, in centiseconds.
     pub start_cs: i64,
+    /// Its end, in centiseconds.
     pub end_cs: i64,
+    /// Its text.
     pub text: String,
+    /// How likely it is that nobody spoke, 0 to 1.
     pub no_speech: f32,
+    /// Its tokens.
     pub tokens: Vec<HeardToken>,
 }
 
@@ -32,6 +43,11 @@ pub struct Placing {
     pub words: bool,
     /// Leave out a segment the model thinks is most likely silence.
     pub skip_silence: bool,
+    /// With `logprob_threshold`: a segment the model thinks is silence more often than this...
+    pub no_speech_threshold: f32,
+    /// ...and whose text tokens have a mean log probability under this is left out: Whisper
+    /// invented it in silence or noise.
+    pub logprob_threshold: f32,
 }
 
 /// A segment the model thinks is silence more often than this is left out with `skip_silence`.
@@ -41,6 +57,30 @@ const SHORTEST_MS: u64 = 10;
 
 fn is_text(token: &HeardToken) -> bool {
     !token.text.is_empty() && !token.text.starts_with("[_") && !token.text.starts_with("<|")
+}
+
+/// The mean log probability of the segment's text tokens; 0 when it has none.
+fn mean_log_probability(segment: &HeardSegment) -> f32 {
+    let (sum, count) = segment
+        .tokens
+        .iter()
+        .filter(|token| is_text(token))
+        .fold((0.0_f32, 0_u16), |(sum, count), token| {
+            (sum + token.log_probability, count.saturating_add(1))
+        });
+    if count == 0 {
+        0.0
+    } else {
+        sum / f32::from(count)
+    }
+}
+
+/// Whether a segment is not speech: the model thinks it is silence and is not sure of its words
+/// (Whisper's own rule), or `skip_silence` asks to leave out all likely silence.
+fn is_not_speech(segment: &HeardSegment, placing: &Placing) -> bool {
+    (placing.skip_silence && segment.no_speech > SILENCE)
+        || (segment.no_speech > placing.no_speech_threshold
+            && mean_log_probability(segment) < placing.logprob_threshold)
 }
 
 fn mean_probability<'a>(tokens: impl Iterator<Item = &'a HeardToken>) -> f64 {
@@ -88,12 +128,12 @@ fn words_of(segment: &HeardSegment, placing: &Placing) -> Vec<Value> {
 }
 
 /// The sentences of the segments, in the shape of the speech-to-text plugin: `{ startMs, endMs,
-/// text, confidence }`, with `words` when asked. Empty segments are left out, and so is silence
-/// when `skip_silence` asks for it. Times are milliseconds of the source.
+/// text, confidence }`, with `words` when asked. Empty segments are left out, and so are segments
+/// that are not speech (see `is_not_speech`). Times are milliseconds of the source.
 pub fn sentences_of(segments: &[HeardSegment], placing: &Placing) -> Vec<Value> {
     segments
         .iter()
-        .filter(|segment| !(placing.skip_silence && segment.no_speech > SILENCE))
+        .filter(|segment| !is_not_speech(segment, placing))
         .filter_map(|segment| {
             let text = segment.text.trim();
             if text.is_empty() {
@@ -122,6 +162,7 @@ mod tests {
         HeardToken {
             text: text.to_string(),
             probability,
+            log_probability: probability.ln(),
             start_cs,
             end_cs,
         }
@@ -133,6 +174,8 @@ mod tests {
             duration_ms: 30_000,
             words,
             skip_silence: true,
+            no_speech_threshold: 0.6,
+            logprob_threshold: -1.0,
         }
     }
 
@@ -190,5 +233,27 @@ mod tests {
         // Past the end of the sound heard: kept inside it, still ending after it starts.
         assert_eq!(sentences[1]["endMs"], 90_000);
         assert!(sentences[1]["startMs"].as_u64().unwrap() < 90_000);
+    }
+
+    #[test]
+    fn a_segment_likely_silent_and_unsure_of_its_words_is_left_out_even_without_skip_silence() {
+        let segment = |no_speech, probability| HeardSegment {
+            start_cs: 0,
+            end_cs: 100,
+            text: " Thank you.".to_string(),
+            no_speech,
+            tokens: vec![
+                token(" Thank", probability, 0, 50),
+                token(" you.", probability, 50, 100),
+            ],
+        };
+        let mut keep_all = placing(false);
+        keep_all.skip_silence = false;
+        // Likely silence, and words the model was unsure of (ln 0.2 < -1): invented.
+        assert!(sentences_of(&[segment(0.8, 0.2)], &keep_all).is_empty());
+        // Likely silence, but words the model was sure of (ln 0.9 > -1): kept.
+        assert_eq!(sentences_of(&[segment(0.8, 0.9)], &keep_all).len(), 1);
+        // Unsure words, but the model thinks someone spoke: kept.
+        assert_eq!(sentences_of(&[segment(0.3, 0.2)], &keep_all).len(), 1);
     }
 }

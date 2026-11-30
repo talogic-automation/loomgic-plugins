@@ -10,7 +10,10 @@ Writes down **what is said** in a video or a sound, with the time each sentence 
 | `model` | `tiny`, `base`, `small`, `medium` (each also as `.en`, English only), `large-v3` or `large-v3-turbo` (default `base`). Downloaded once, on first use |
 | `language` | the language spoken, as a code (`pt`, `en`...); found out from the sound when it is left out |
 | `words` | give each sentence its words, with their times and confidence (default false) |
-| `skipSilence` | leave out the stretches the model thinks are most likely silence (default false) |
+| `skipSilence` | leave out every stretch the model thinks is most likely silence, even when it is sure of its words (default false) |
+| `vad` | find where someone speaks first (Silero, a 0.9 MB model downloaded once) and give Whisper only the speech (default true) |
+| `vadThreshold` | how sure the detection must be that a moment is speech, 0.05 to 0.95 (default 0.5) |
+| `noSpeechThreshold`, `logprobThreshold` | a sentence the model thinks is silence more often than the first (default 0.6) and whose words have a mean log probability under the second (default -1) is left out |
 | `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
 | `device` | `auto` (what Loomas grants, else the first card), `cpu` or `gpu` |
 
@@ -20,6 +23,16 @@ It gives `{ language, durationMs, model, text, sentences, device }`. A sentence 
 { "Words": { "type": "whisper.transcribe",
              "inputs": { "media": "@body('Open')", "model": "large-v3-turbo", "language": "pt", "device": "gpu" } } }
 ```
+
+## Silence and noise
+
+Whisper writes words in silence and in noise ("Thank you.", "Subtitles by..."). The plugin stops this in three ways:
+
+1. With `vad`, Silero finds the speech, and Whisper hears only the speech, with 0.1 s of silence between two stretches. The times are moved back to the source, words included.
+2. Each window is heard on its own (no text carried from the window before), blank starts are suppressed, and so are tags such as `[Music]`.
+3. A sentence the model thinks is silence and whose words it is unsure of is left out, as Whisper itself does.
+
+`cargo test -p loomasplugins-whisper -- --ignored` downloads the Silero model and checks that silence, noise at -50 and -30 dBFS and a 440 Hz tone are not speech. With `WHISPER_SPEECH_WAV` set to a short synthesised spoken clip (16 kHz, 16-bit mono), it also checks that the clip at -37 dBFS, between noise at -50 dBFS, is kept.
 
 ## Which model
 

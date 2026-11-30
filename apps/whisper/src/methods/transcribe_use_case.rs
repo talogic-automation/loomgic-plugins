@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use loomasplugins_model_cache::locate_model;
 use loomasplugins_plugin_sdk::{Cancel, Failure};
 use loomasplugins_sound_reader::read_audio_region;
@@ -7,6 +9,7 @@ use whisper_rs::{FullParams, SamplingStrategy};
 use crate::device::plan_device;
 use crate::models::{model_named, whisper_context};
 use crate::speech::{sentences_of, HeardSegment, HeardToken, Placing};
+use crate::voice_activity::{detect_speech, keep_speech, SpeechDetection, SpeechMap};
 
 use super::read_transcribe_options_mapper::read_transcribe_options;
 
@@ -76,6 +79,32 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         return Ok(empty(options.language.as_deref().unwrap_or("en")));
     }
 
+    let threads =
+        thread_count(std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get));
+    // Silence and noise never reach Whisper: it would write words nobody said.
+    let (heard, map) = if options.vad {
+        let spans = detect_speech(
+            &sound.samples,
+            SpeechDetection {
+                threshold: options.vad_threshold,
+                threads,
+            },
+            cancel,
+        )?;
+        let (kept, map) = keep_speech(&sound.samples, &spans);
+        (Cow::Owned(kept), map)
+    } else {
+        (
+            Cow::Borrowed(sound.samples.as_slice()),
+            SpeechMap::default(),
+        )
+    };
+    if cancel.is_cancelled() {
+        return Err(Failure::named("CANCELLED", "cancelled"));
+    }
+    if heard.is_empty() {
+        return Ok(empty(options.language.as_deref().unwrap_or("en")));
+    }
     let file = model_named(&options.model).ok_or_else(|| Failure::status(400, "unknown model"))?;
     let path = locate_model("whisper", file, |message| cancel.progress(message))
         .map_err(|error| Failure::status(error.code, error.message).retryable(error.retryable))?;
@@ -99,8 +128,13 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     full.set_print_progress(false);
     full.set_print_realtime(false);
     full.set_print_timestamps(false);
-    let threads =
-        thread_count(std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get));
+    // Each window is heard on its own: a word invented in one is not carried into the next.
+    full.set_no_context(true);
+    full.set_suppress_blank(true);
+    // No "[Music]" or "(applause)": only words.
+    full.set_suppress_nst(true);
+    full.set_no_speech_thold(options.no_speech_threshold);
+    full.set_logprob_thold(options.logprob_threshold);
     full.set_n_threads(threads);
     // The safe abort callback of whisper-rs 0.16 crashes when whisper.cpp calls it, so the raw one
     // reads the call's `Cancel` through a pointer; `cancel` outlives `state.full` below.
@@ -115,7 +149,7 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         progress.progress(&format!("{percent}% heard"))
     });
 
-    let result = state.full(full, &sound.samples);
+    let result = state.full(full, &heard);
     if cancel.is_cancelled() {
         return Err(Failure::named("CANCELLED", "cancelled"));
     }
@@ -124,8 +158,8 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     let segments: Vec<HeardSegment> = state
         .as_iter()
         .map(|segment| HeardSegment {
-            start_cs: segment.start_timestamp(),
-            end_cs: segment.end_timestamp(),
+            start_cs: map.source_cs(segment.start_timestamp()),
+            end_cs: map.source_cs(segment.end_timestamp()),
             text: segment
                 .to_str_lossy()
                 .map(|text| text.into_owned())
@@ -138,8 +172,9 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
                     HeardToken {
                         text: token.to_str().unwrap_or_default().to_string(),
                         probability: data.p,
-                        start_cs: data.t0,
-                        end_cs: data.t1,
+                        log_probability: data.plog,
+                        start_cs: map.source_cs(data.t0),
+                        end_cs: map.source_cs(data.t1),
                     }
                 })
                 .collect(),
@@ -155,6 +190,8 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         duration_ms,
         words: options.words,
         skip_silence: options.skip_silence,
+        no_speech_threshold: options.no_speech_threshold,
+        logprob_threshold: options.logprob_threshold,
     };
     let sentences = sentences_of(&segments, &placing);
     let text = sentences

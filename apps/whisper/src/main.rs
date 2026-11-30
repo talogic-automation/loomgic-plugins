@@ -7,6 +7,7 @@ mod device;
 mod methods;
 mod models;
 mod speech;
+mod voice_activity;
 
 use loomasplugins_plugin_sdk::serve_stdio;
 
