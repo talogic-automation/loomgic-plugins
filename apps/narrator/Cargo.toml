@@ -3,6 +3,7 @@ name = "loomasplugins-narrator"
 version = "0.0.0"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [package.metadata.smith]
 kind = "app"
