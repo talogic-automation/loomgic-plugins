@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::{flag, text, whole_number, Failure};
+use loomasplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
 use serde_json::Value;
 
 use crate::device::DeviceChoice;
@@ -8,6 +8,15 @@ use super::transcribe_options_contract::TranscribeOptions;
 
 /// The model used when the call names none.
 pub const DEFAULT_MODEL: &str = "base";
+
+/// A setting already checked to be in a small range, as whisper.cpp takes it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the settings are checked to be small numbers first"
+)]
+fn small(value: f64) -> f32 {
+    value as f32
+}
 
 /// Reads the settings of a `transcribe` call, each with its default when it is not given. A model,
 /// a language or a device that is not one is a 400 that says what was wrong.
@@ -44,6 +53,10 @@ pub fn read_transcribe_options(params: &Value) -> Result<TranscribeOptions, Fail
         language,
         words: flag(params, "words", false)?,
         skip_silence: flag(params, "skipSilence", false)?,
+        vad: flag(params, "vad", true)?,
+        vad_threshold: small(number(params, "vadThreshold", 0.5, 0.05, 0.95)?),
+        no_speech_threshold: small(number(params, "noSpeechThreshold", 0.6, 0.0, 1.0)?),
+        logprob_threshold: small(number(params, "logprobThreshold", -1.0, -10.0, 0.0)?),
         beam_size: whole_number(params, "beamSize", 5, 1, 10)?,
         device,
     })
@@ -63,6 +76,20 @@ mod tests {
             (DEFAULT_MODEL, None, 5)
         );
         assert_eq!(
+            (
+                options.vad,
+                options.vad_threshold,
+                options.no_speech_threshold,
+                options.logprob_threshold
+            ),
+            (true, 0.5, 0.6, -1.0)
+        );
+        assert!(
+            !read_transcribe_options(&json!({ "vad": false }))
+                .unwrap()
+                .vad
+        );
+        assert_eq!(
             read_transcribe_options(&json!({ "language": "pt" }))
                 .unwrap()
                 .language
@@ -74,6 +101,9 @@ mod tests {
             (json!({ "language": "xx" }), "language code"),
             (json!({ "device": "vulkan" }), "device must be"),
             (json!({ "beamSize": 0 }), "beamSize"),
+            (json!({ "vadThreshold": 1.5 }), "vadThreshold"),
+            (json!({ "noSpeechThreshold": -0.1 }), "noSpeechThreshold"),
+            (json!({ "logprobThreshold": 1 }), "logprobThreshold"),
         ] {
             let failure = read_transcribe_options(&params).unwrap_err();
             assert!(failure.message.contains(wanted), "{}", failure.message);

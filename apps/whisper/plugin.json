@@ -1,6 +1,6 @@
 {
   "name": "whisper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Speech to text (whisper.cpp)",
   "description": "Writes down what is said in a video or a sound, with the time each sentence starts and ends, using whisper.cpp. It runs on the processor or on a graphics card through Vulkan (AMD, NVIDIA, Intel); its inputs and outputs are those of speech-to-text.",
   "category": "speech",
@@ -202,8 +202,50 @@
           "skipSilence": {
             "title": "Skip silence",
             "type": "boolean",
-            "description": "Leave out the stretches the model thinks are most likely silence. It stops words invented in silence, but it can drop quiet speech (default false).",
+            "description": "Leave out every stretch the model thinks is most likely silence, even when it is sure of its words. It can drop quiet speech (default false). Without it, a stretch is still left out when the model thinks it is silence and is unsure of its words (see noSpeechThreshold).",
             "default": false,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "vad": {
+            "title": "Find the speech first",
+            "type": "boolean",
+            "description": "Find where someone speaks first (Silero voice activity detection, a 0.9 MB model downloaded once) and give Whisper only the speech, so it does not write words in silence or noise (default true).",
+            "default": true,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "vadThreshold": {
+            "title": "Speech threshold",
+            "type": "number",
+            "description": "How sure the voice activity detection must be that a moment is speech, 0.05 to 0.95 (default 0.5). Lower keeps quieter speech and more noise.",
+            "default": 0.5,
+            "minimum": 0.05,
+            "maximum": 0.95,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "noSpeechThreshold": {
+            "title": "No-speech threshold",
+            "type": "number",
+            "description": "A sentence the model thinks is silence more often than this, 0 to 1, and whose words are under logprobThreshold, is left out as invented (default 0.6).",
+            "default": 0.6,
+            "minimum": 0,
+            "maximum": 1,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "logprobThreshold": {
+            "title": "Word confidence threshold",
+            "type": "number",
+            "description": "The mean log probability of a sentence's words, -10 to 0, under which a likely silent sentence is left out (default -1).",
+            "default": -1,
+            "minimum": -10,
+            "maximum": 0,
             "x-ui": {
               "group": "advanced"
             }
