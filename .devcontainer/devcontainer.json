@@ -12,5 +12,5 @@
       "version": "1.99.1"
     }
   },
-  "postCreateCommand": "python3 -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ --user monosmith==2.4.0 && PATH=\"$HOME/.local/bin\":\"$PATH\" smith ci setup"
+  "postCreateCommand": "python3 -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ --user \"monosmith>=3,<4\" && SMITH_VERSION=3.8.1 smith --version && PATH=\"$HOME/.local/bin\":\"$PATH\" smith ci setup"
 }

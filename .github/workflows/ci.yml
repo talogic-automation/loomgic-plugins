@@ -80,10 +80,17 @@ jobs:
           key: smith-pip-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'apps/speech-to-text/pyproject.toml') }}
           restore-keys: |
             smith-pip-${{ runner.os }}-
+      - name: Cache the smith the launcher downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.smith/versions
+          key: smith-versions-${{ runner.os }}-${{ runner.arch }}-3.8.1
       - name: Install smith
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ monosmith==2.4.0
+          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.8.1 smith --version
           smith --version
       - name: Build Loomas
         shell: bash
@@ -97,6 +104,8 @@ jobs:
         run: smith ci audit
       - name: Verify
         run: smith ci verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # smith:slot after-verify
       # smith:slot-end after-verify
       - name: Release preview
@@ -114,6 +123,7 @@ jobs:
           name: drop
           path: dist/drop
           if-no-files-found: ignore
+          retention-days: 7
       - name: Release
         id: release
         if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_bump != '')) && github.ref_name == 'main'
@@ -171,10 +181,17 @@ jobs:
         with:
           toolchain: '1.99.1'
           components: 'clippy, rustfmt'
+      - name: Cache the smith the launcher downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.smith/versions
+          key: smith-versions-${{ runner.os }}-${{ runner.arch }}-3.8.1
       - name: Install smith
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ monosmith==2.4.0
+          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.8.1 smith --version
           smith --version
       - name: Build Loomas
         shell: bash
