@@ -136,6 +136,11 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     full.set_no_speech_thold(options.no_speech_threshold);
     full.set_logprob_thold(options.logprob_threshold);
     full.set_n_threads(threads);
+    // Words to steer towards (names it gets wrong). whisper.cpp prepends them as the decoder's
+    // context; with `no_context` it starts each call from this prompt alone.
+    if let Some(prompt) = &options.prompt {
+        full.set_initial_prompt(prompt);
+    }
     // The safe abort callback of whisper-rs 0.16 crashes when whisper.cpp calls it, so the raw one
     // reads the call's `Cancel` through a pointer; `cancel` outlives `state.full` below.
     // SAFETY: the pointer is to a `Cancel` borrowed for this whole function, and whisper.cpp calls

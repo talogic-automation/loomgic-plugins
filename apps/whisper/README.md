@@ -15,6 +15,7 @@ Writes down **what is said** in a video or a sound, with the time each sentence 
 | `vadThreshold` | how sure the detection must be that a moment is speech, 0.05 to 0.95 (default 0.5) |
 | `noSpeechThreshold`, `logprobThreshold` | a sentence the model thinks is silence more often than the first (default 0.6) and whose words have a mean log probability under the second (default -1) is left out |
 | `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
+| `prompt` | names or words to expect, such as ones the model gets wrong ("daygic, Ana Souza"), given to Whisper as its initial prompt (at most 600 characters; none by default) |
 | `device` | `auto` (what Loomas grants, else the first card), `cpu` or `gpu` |
 
 It gives `{ language, durationMs, model, text, sentences, device }`. A sentence is `{ startMs, endMs, text, confidence }`, with `words` when asked. Its end is always after its start, so the sentences can go straight to [voice-tone](../voice-tone). `device` says what ran: `cpu` or `vulkan:N`, and in `fallback` why a card asked for was not used.
