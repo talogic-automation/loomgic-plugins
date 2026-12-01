@@ -21,6 +21,9 @@ pub struct TranscribeOptions {
     pub logprob_threshold: f32,
     /// How many alternatives are weighed; 1 takes the likeliest word each time.
     pub beam_size: u64,
+    /// Words to steer the model towards, such as names it gets wrong ("daygic, Ana"), given to
+    /// whisper.cpp as its initial prompt; `None` for no prompt.
+    pub prompt: Option<String>,
     /// The processor or a card.
     pub device: DeviceChoice,
 }

@@ -9,6 +9,10 @@ use super::transcribe_options_contract::TranscribeOptions;
 /// The model used when the call names none.
 pub const DEFAULT_MODEL: &str = "base";
 
+/// The longest prompt, in characters: whisper.cpp keeps at most half its 448-token context for
+/// the prompt, so a longer one is cut by the model anyway.
+pub const MAX_PROMPT_CHARS: usize = 600;
+
 /// A setting already checked to be in a small range, as whisper.cpp takes it.
 #[expect(
     clippy::cast_possible_truncation,
@@ -58,6 +62,9 @@ pub fn read_transcribe_options(params: &Value) -> Result<TranscribeOptions, Fail
         no_speech_threshold: small(number(params, "noSpeechThreshold", 0.6, 0.0, 1.0)?),
         logprob_threshold: small(number(params, "logprobThreshold", -1.0, -10.0, 0.0)?),
         beam_size: whole_number(params, "beamSize", 5, 1, 10)?,
+        prompt: text(params, "prompt", None, MAX_PROMPT_CHARS)?
+            .map(|prompt| prompt.trim().to_string())
+            .filter(|prompt| !prompt.is_empty()),
         device,
     })
 }
@@ -108,5 +115,29 @@ mod tests {
             let failure = read_transcribe_options(&params).unwrap_err();
             assert!(failure.message.contains(wanted), "{}", failure.message);
         }
+    }
+
+    #[test]
+    fn a_prompt_is_trimmed_and_an_empty_or_too_long_one_is_none_or_refused() {
+        assert_eq!(read_transcribe_options(&json!({})).unwrap().prompt, None);
+        assert_eq!(
+            read_transcribe_options(&json!({ "prompt": "  daygic, loomgic  " }))
+                .unwrap()
+                .prompt
+                .as_deref(),
+            Some("daygic, loomgic")
+        );
+        assert_eq!(
+            read_transcribe_options(&json!({ "prompt": "   " }))
+                .unwrap()
+                .prompt,
+            None
+        );
+        let long = "x".repeat(MAX_PROMPT_CHARS + 1);
+        assert!(read_transcribe_options(&json!({ "prompt": long }))
+            .unwrap_err()
+            .message
+            .contains("prompt"));
+        assert!(read_transcribe_options(&json!({ "prompt": 5 })).is_err());
     }
 }

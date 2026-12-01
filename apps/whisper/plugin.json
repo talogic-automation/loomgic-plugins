@@ -259,6 +259,15 @@
               "group": "advanced"
             }
           },
+          "prompt": {
+            "title": "Words to expect",
+            "type": "string",
+            "maxLength": 600,
+            "description": "Names or words the model should expect, such as ones it gets wrong (\"daygic, Ana Souza\"). Given to Whisper as its initial prompt; it steers the spelling, it does not force it. Empty for none.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
           "beamSize": {
             "title": "Search width",
             "type": "integer",
