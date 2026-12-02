@@ -189,3 +189,6 @@ build = "sh tools/pack-plugin.sh speech-to-text python"
 install = false
 assets = ["out/speech-to-text-*.loomp"]
 platforms = ["linux-x64"]
+
+[cache]
+remote = "s3://smith-cache/loomgic-plugins"
